@@ -33,6 +33,28 @@ jobs:
           fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'release-notes.md'), body + '\n');
           NODE
 
+      - name: Build cross-platform CLI archives
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            name="goword_${RELEASE_TAG}_${GOOS}_${GOARCH}"
+            binary="release-assets/goword"
+            if [ "$GOOS" = windows ]; then binary="${binary}.exe"; fi
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w" -o "$binary" ./cmd/goword
+            if [ "$GOOS" = windows ]; then
+              (cd release-assets && zip -q "${name}.zip" "$(basename "$binary")")
+            else
+              tar -C release-assets -czf "release-assets/${name}.tar.gz" "$(basename "$binary")"
+            fi
+            rm "$binary"
+          done
+          (cd release-assets && sha256sum *.zip *.tar.gz > SHA256SUMS)
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
         with:
@@ -42,3 +64,9 @@ jobs:
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload CLI archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release upload "$RELEASE_TAG" release-assets/* --clobber

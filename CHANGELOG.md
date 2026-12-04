@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.17.0 — 2026-12-04
+
+### Added
+- Add the `goword` CLI for standalone and batch DOCX-to-HTML conversion, in-memory inspection, ordered JSON diagnostics, conservative ZIP resource budgets, and atomic output files.
+- Publish cgo-free CLI binaries for Windows, Linux, and macOS on amd64 and arm64.
+
+### 新增
+- 新增 `goword` 命令行工具，支持单文件与批量 DOCX 转 HTML、内存检查、有序 JSON 诊断、保守 ZIP 资源限制及原子输出。
+- 发布适用于 Windows、Linux、macOS 的 amd64 和 arm64 无 cgo 命令行程序。
+
 ## v0.16.0 — 2026-11-26
 
 ### Table and typography fidelity

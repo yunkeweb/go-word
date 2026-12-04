@@ -15,6 +15,7 @@ The public API keeps PHPWord names (`AddSection`, `AddText`, `IOFactory`, `Templ
 
 - **Zero External Dependencies** — 100% Go standard library (`encoding/xml`, `archive/zip`, `image`, `sync`). `go.mod` has no third-party `require`.
 - **DOCX to HTML** — render documents as fragments or standalone pages, stream output to `io.Writer`, and inspect conversion diagnostics. Configure ZIP read limits and image URLs without cgo or an external office suite.
+- **DOCX to HTML CLI** — install `goword` for atomic single-file and batch conversion, JSON diagnostics, and bounded ZIP reads on Windows, Linux, and macOS.
 - **SDT form controls** — `AddSDTText`, `AddSDTDropdown`, `AddSDTDate`, and `AddSDTCheckbox` emit Word content controls (`w:sdt` → `w:sdtPr` → `w:sdtContent`), including Word 2010 `w14:checkbox`.
 - **Table Mechanics Plus** — repeating headers (`w:tblHeader` via `SetHeader` / `SetHeaderRow`), unbreakable rows (`w:cantSplit`), cell vertical align (`SetVAlign`), and text direction (`SetTextDirection`).
 - **Tiled / image watermarks** — `SetTextWatermark(text, WatermarkOptions{Tile, Angle, …})` writes a 3×3 VML grid; `SetImageWatermark` / `SetImageWatermarkFile` add a washout picture watermark.
@@ -36,6 +37,8 @@ go get github.com/yunkeweb/go-word@v0.16.0
 ```
 
 Requires **Go 1.21+**.
+
+Install the converter with `go install github.com/yunkeweb/go-word/cmd/goword@v0.17.0`. See the [CLI guide](https://go-word.yunkeweb.com/guide/cli) for batch conversion, diagnostics, and resource limits.
 
 ## DOCX to HTML in v0.16.0
 

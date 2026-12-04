@@ -15,6 +15,7 @@
 
 - **Zero External Dependencies（零第三方依赖）** — 100% Go 标准库（`encoding/xml`、`archive/zip`、`image`、`sync`）。`go.mod` 不含任何外部 `require`。
 - **DOCX 转 HTML** — 支持片段、完整页面和 `io.Writer` 流式输出，并提供转换诊断、ZIP 读取限制与图片 URL 回调；无需 cgo 或外部 Office 软件。
+- **DOCX 转 HTML 命令行** — 安装 `goword` 后即可进行单文件或批量转换，支持原子输出、JSON 诊断和 ZIP 资源预算，覆盖 Windows、Linux 与 macOS。
 - **SDT 结构化表单控件** — `AddSDTText`、`AddSDTDropdown`、`AddSDTDate`、`AddSDTCheckbox` 写出 Word 内容控件（`w:sdt` → `w:sdtPr` → `w:sdtContent`），复选框使用 Word 2010 `w14:checkbox`。
 - **表格高级版式** — 跨页重复页眉（`w:tblHeader`，`SetHeader` / `SetHeaderRow`）、行禁止跨页断裂（`w:cantSplit`）、单元格垂直对齐（`SetVAlign`）与文本方向（`SetTextDirection`）。
 - **平铺 / 图片水印** — `SetTextWatermark(text, WatermarkOptions{Tile, Angle, …})` 写出 3×3 VML 网格；`SetImageWatermark` / `SetImageWatermarkFile` 写入洗白图片水印。
@@ -36,6 +37,8 @@ go get github.com/yunkeweb/go-word@v0.16.0
 ```
 
 需要 **Go 1.21** 或更高版本。
+
+使用 `go install github.com/yunkeweb/go-word/cmd/goword@v0.17.0` 安装转换命令。批量转换、诊断和资源限制见[命令行指南](https://go-word.yunkeweb.com/zh/guide/cli)。
 
 ## v0.15.0：DOCX 转 HTML
 
