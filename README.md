@@ -38,7 +38,7 @@ go get github.com/yunkeweb/go-word@v0.16.0
 
 Requires **Go 1.21+**.
 
-Install the converter with `go install github.com/yunkeweb/go-word/cmd/goword@v0.17.0`. See the [CLI guide](https://go-word.yunkeweb.com/guide/cli) for batch conversion, diagnostics, and resource limits.
+Install the converter with `go install github.com/yunkeweb/go-word/cmd/goword@v0.18.0`. See the [CLI guide](https://go-word.yunkeweb.com/guide/cli) for batch conversion, image resource export, diagnostics, and resource limits.
 
 ## DOCX to HTML in v0.16.0
 

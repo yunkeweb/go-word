@@ -2,12 +2,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -17,9 +20,10 @@ import (
 	"sync"
 
 	word "github.com/yunkeweb/go-word"
+	"github.com/yunkeweb/go-word/element"
 )
 
-const version = "0.17.0"
+const version = "0.18.0"
 
 type cliError struct {
 	code int
@@ -85,6 +89,7 @@ Usage:
 Convert options:
   -o, --output          Output HTML file (single input)
   --output-dir          Output directory for multiple inputs
+  --image-dir           Export images instead of embedding them
   --recursive           Include DOCX files in nested directories
   --jobs N              Maximum concurrent conversions (default 1)
   --overwrite           Replace existing output files
@@ -102,7 +107,7 @@ Exit codes: 0 success, 1 conversion failure, 2 usage error.`)
 }
 
 type options struct {
-	out, outDir, diag                                     string
+	out, outDir, diag, imageDir                           string
 	recursive, overwrite, fragment, strict, headers, json bool
 	jobs, maxEntries                                      int
 	maxArchive, maxPart, maxTotal                         int64
@@ -116,6 +121,7 @@ func parseOptions(args []string, inspect bool) (options, []string, error) {
 	fs.StringVar(&o.out, "o", "", "output HTML file")
 	fs.StringVar(&o.out, "output", "", "output HTML file")
 	fs.StringVar(&o.outDir, "output-dir", "", "output directory")
+	fs.StringVar(&o.imageDir, "image-dir", "", "image resource directory")
 	fs.BoolVar(&o.recursive, "recursive", false, "recurse into directories")
 	fs.IntVar(&o.jobs, "jobs", 1, "concurrent jobs")
 	fs.BoolVar(&o.overwrite, "overwrite", false, "replace existing files")
@@ -143,7 +149,7 @@ func parseOptions(args []string, inspect bool) (options, []string, error) {
 	if o.revision != "final" && o.revision != "original" && o.revision != "markup" {
 		return o, nil, fail(2, errors.New("revision must be final, original, or markup"))
 	}
-	if inspect && (o.out != "" || o.outDir != "") {
+	if inspect && (o.out != "" || o.outDir != "" || o.imageDir != "") {
 		return o, nil, fail(2, errors.New("inspect does not accept output options"))
 	}
 	if !inspect && o.out != "" && o.outDir != "" {
@@ -156,7 +162,7 @@ func parseOptions(args []string, inspect bool) (options, []string, error) {
 }
 
 func normalizeArgs(args []string) ([]string, []string) {
-	valueFlags := map[string]bool{"-o": true, "--output": true, "--output-dir": true, "--jobs": true, "--revision": true, "--diagnostics": true, "--max-archive": true, "--max-part": true, "--max-total": true, "--max-entries": true}
+	valueFlags := map[string]bool{"-o": true, "--output": true, "--output-dir": true, "--image-dir": true, "--jobs": true, "--revision": true, "--diagnostics": true, "--max-archive": true, "--max-part": true, "--max-total": true, "--max-entries": true}
 	var flags, positional []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -286,18 +292,113 @@ func process(input, output string, o options, ro word.ReadOptions, inspect bool)
 	if o.revision == "markup" {
 		mode = word.HTMLRevisionMarkup
 	}
-	res, err := d.RenderHTMLWithDiagnostics(word.HTMLOptions{Standalone: !o.fragment, IncludeCSS: !o.fragment, IncludeHeadersFooters: o.headers, Strict: o.strict, RevisionMode: mode})
+	htmlOpts := word.HTMLOptions{Standalone: !o.fragment, IncludeCSS: !o.fragment, IncludeHeadersFooters: o.headers, Strict: o.strict, RevisionMode: mode}
+	resources := make(map[string][]byte)
+	if o.imageDir != "" && !inspect {
+		assetDir := imageResourceDir(output, o)
+		htmlOpts.ImageURL = func(img *element.Image) (string, error) {
+			data := img.Data
+			if len(data) == 0 {
+				data = img.Media.Data
+			}
+			if len(data) == 0 {
+				return "", errors.New("image has no embedded data")
+			}
+			ext, ok := imageExtension(data)
+			if !ok {
+				return "", errors.New("image format is not supported for resource export")
+			}
+			sum := sha256.Sum256(data)
+			name := fmt.Sprintf("image-%x.%s", sum, ext)
+			resources[name] = append([]byte(nil), data...)
+			rel, err := filepath.Rel(filepath.Dir(output), filepath.Join(assetDir, name))
+			if err != nil {
+				return "", err
+			}
+			return filepath.ToSlash(rel), nil
+		}
+	}
+	res, err := d.RenderHTMLWithDiagnostics(htmlOpts)
 	r.Diagnostics = res.Diagnostics
 	if err != nil {
 		r.Error = err.Error()
 		return r
 	}
 	if !inspect {
+		var createdResources []string
+		if len(resources) > 0 {
+			createdResources, err = writeImageResources(imageResourceDir(output, o), resources)
+			if err != nil {
+				r.Error = err.Error()
+				return r
+			}
+		}
 		if err = writeAtomic(output, res.HTML, o.overwrite); err != nil {
+			for _, path := range createdResources {
+				_ = os.Remove(path)
+			}
 			r.Error = err.Error()
 		}
 	}
 	return r
+}
+
+func imageResourceDir(output string, o options) string {
+	stem := strings.TrimSuffix(filepath.Base(output), filepath.Ext(output))
+	if o.imageDir == "" {
+		return filepath.Join(filepath.Dir(output), stem+"_assets")
+	}
+	if o.outDir != "" {
+		return filepath.Join(o.imageDir, stem+"_assets")
+	}
+	return o.imageDir
+}
+
+func imageExtension(data []byte) (string, bool) {
+	switch http.DetectContentType(data) {
+	case "image/png":
+		return "png", true
+	case "image/jpeg":
+		return "jpg", true
+	case "image/gif":
+		return "gif", true
+	case "image/webp":
+		return "webp", true
+	case "image/bmp":
+		return "bmp", true
+	case "image/tiff":
+		return "tif", true
+	default:
+		return "", false
+	}
+}
+
+func writeImageResources(dir string, resources map[string][]byte) ([]string, error) {
+	created := make([]string, 0, len(resources))
+	cleanup := func() {
+		for _, path := range created {
+			_ = os.Remove(path)
+		}
+	}
+	for name, data := range resources {
+		path := filepath.Join(dir, name)
+		if existing, err := os.ReadFile(path); err == nil {
+			if !bytes.Equal(existing, data) {
+				cleanup()
+				return nil, fmt.Errorf("image resource exists with different content: %s", path)
+			}
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			cleanup()
+			return nil, err
+		}
+		if err := writeAtomic(path, data, false); err != nil {
+			cleanup()
+			return nil, err
+		}
+		created = append(created, path)
+	}
+	return created, nil
 }
 
 func writeAtomic(path string, data []byte, overwrite bool) error {

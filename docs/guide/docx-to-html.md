@@ -178,6 +178,8 @@ For separate assets, supply `ImageURL` (import `github.com/yunkeweb/go-word/elem
 
 `HTMLImageURL` without a callback only copies an existing safe source/target URL. A DOCX media filename is not automatically a URL hosted by your application. Callback errors, unsafe URLs, and unavailable embedded images produce diagnostics in normal mode and fail strict mode. A URL passing the renderer's scheme check is not a guarantee that it exists or belongs to an approved host.
 
+For command-line conversions, `goword convert input.docx -o output.html --image-dir output-assets` exports embedded images as content-addressed files and writes relative references into HTML. In batch mode the specified directory contains one `<output-name>_assets` directory per HTML output. Keep each HTML file and its asset directory together when moving or publishing the conversion result.
+
 ## Diagnostics
 
 For an existing `doc`, import `errors` and `log` and inspect the result even when strict mode fails:

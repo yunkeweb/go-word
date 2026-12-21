@@ -38,7 +38,7 @@ go get github.com/yunkeweb/go-word@v0.16.0
 
 需要 **Go 1.21** 或更高版本。
 
-使用 `go install github.com/yunkeweb/go-word/cmd/goword@v0.17.0` 安装转换命令。批量转换、诊断和资源限制见[命令行指南](https://go-word.yunkeweb.com/zh/guide/cli)。
+使用 `go install github.com/yunkeweb/go-word/cmd/goword@v0.18.0` 安装转换命令。批量转换、图片资源导出、诊断和资源限制见[命令行指南](https://go-word.yunkeweb.com/zh/guide/cli)。
 
 ## v0.15.0：DOCX 转 HTML
 

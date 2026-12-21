@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.18.0 — 2026-12-21
+
+### Added
+- Allow the `goword` CLI to export embedded DOCX images as content-addressed resource files and reference them through relative HTML URLs, with isolated asset directories for batch outputs.
+
+### 新增
+- `goword` CLI 可将 DOCX 内嵌图片导出为按内容哈希命名的独立资源文件，并在 HTML 中生成相对 URL；批量输出使用隔离的资源目录。
+
 ## v0.17.0 — 2026-12-04
 
 ### Added

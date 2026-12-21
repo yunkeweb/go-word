@@ -1,11 +1,11 @@
 # DOCX to HTML CLI
 
-GoWord v0.17.0 includes a pure-Go `goword` command for converting DOCX files without Microsoft Word, LibreOffice, cgo, or extra runtime dependencies.
+GoWord v0.18.0 includes a pure-Go `goword` command for converting DOCX files without Microsoft Word, LibreOffice, cgo, or extra runtime dependencies. It can export embedded images as separate resources alongside the HTML.
 
 ## Install
 
 ```sh
-go install github.com/yunkeweb/go-word/cmd/goword@v0.17.0
+go install github.com/yunkeweb/go-word/cmd/goword@v0.18.0
 ```
 
 Or download the Windows, Linux, or macOS binary for your CPU architecture from the GitHub release.
@@ -16,9 +16,14 @@ Or download the Windows, Linux, or macOS binary for your CPU architecture from t
 goword convert input.docx -o output.html
 goword convert input.docx --fragment -o fragment.html
 goword convert input.docx --strict --headers-footers --revision markup -o output.html
+goword convert input.docx -o output.html --image-dir output-assets
 ```
 
 The default output is a standalone HTML page with built-in CSS. If `-o` is omitted for one input, the command writes a neighboring `.html` file. Existing files are protected; pass `--overwrite` to replace one. The command stages output in a temporary file in the destination directory and publishes it only after conversion succeeds.
+
+## Export image resources
+
+By default, images are embedded as data URIs. Pass `--image-dir DIR` to write images as separate files. For a single input, `DIR` is the resource directory; for batch conversion it is a base directory and each HTML gets an isolated `<output-name>_assets` subdirectory. Without `--image-dir`, no resource files are created. HTML uses relative URLs, so move the HTML and its resource directory together. Resource filenames are content-addressed and identical image bytes are written once per output. Resources are written before the HTML, which is published last.
 
 ## Batch conversion
 

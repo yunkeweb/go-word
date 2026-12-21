@@ -1,11 +1,11 @@
 # DOCX 转 HTML 命令行工具
 
-GoWord v0.17.0 提供纯 Go 的 `goword` 命令，可在不安装 Microsoft Word、LibreOffice、cgo 或额外运行时依赖的情况下转换 DOCX。
+GoWord v0.18.0 提供纯 Go 的 `goword` 命令，可在不安装 Microsoft Word、LibreOffice、cgo 或额外运行时依赖的情况下转换 DOCX，并可将内嵌图片导出为 HTML 引用的独立资源。
 
 ## 安装
 
 ```sh
-go install github.com/yunkeweb/go-word/cmd/goword@v0.17.0
+go install github.com/yunkeweb/go-word/cmd/goword@v0.18.0
 ```
 
 也可从 GitHub Release 下载适用于 Windows、Linux 或 macOS 及对应 CPU 架构的二进制文件。
@@ -16,9 +16,14 @@ go install github.com/yunkeweb/go-word/cmd/goword@v0.17.0
 goword convert input.docx -o output.html
 goword convert input.docx --fragment -o fragment.html
 goword convert input.docx --strict --headers-footers --revision markup -o output.html
+goword convert input.docx -o output.html --image-dir output-assets
 ```
 
 默认生成带内置 CSS 的完整 HTML 页面。单个输入未指定 `-o` 时，会在旁边生成同名 `.html` 文件。默认保护已存在的文件；使用 `--overwrite` 才会替换。命令先在目标目录写入临时文件，转换成功后才发布目标文件。
+
+## 导出图片资源
+
+默认会将图片以内嵌 data URI 写入 HTML。指定 `--image-dir DIR` 可将图片写入独立文件。单文件转换时，`DIR` 是资源目录；批量转换时，它是基础目录，每个 HTML 会分配一个独立的 `<输出文件名>_assets` 子目录。不指定 `--image-dir` 时不会创建资源文件。HTML 使用相对 URL，移动或发布时请将 HTML 与资源目录放在一起。资源按内容哈希命名，同一输出中的相同图片字节只写一份。命令会先写资源，最后发布 HTML。
 
 ## 批量转换
 

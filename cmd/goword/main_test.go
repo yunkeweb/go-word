@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -24,9 +25,27 @@ func fixture(t *testing.T, dir, name string) string {
 	return p
 }
 
+func imageFixture(t *testing.T, dir, name string) string {
+	t.Helper()
+	d := word.New()
+	sec := d.AddSection()
+	sec.AddText("image fixture")
+	png, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZsAAAAASUVORK5CYII=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec.AddImageBytes("untrusted-name.png", png)
+	sec.AddImageBytes("duplicate.png", png)
+	p := filepath.Join(dir, name)
+	if err := d.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func TestParseOptions(t *testing.T) {
-	o, inputs, err := parseOptions([]string{"--revision", "markup", "--jobs", "2", "in.docx"}, false)
-	if err != nil || o.jobs != 2 || o.revision != "markup" || len(inputs) != 1 {
+	o, inputs, err := parseOptions([]string{"--revision", "markup", "--jobs", "2", "--image-dir", "assets", "in.docx"}, false)
+	if err != nil || o.jobs != 2 || o.revision != "markup" || o.imageDir != "assets" || len(inputs) != 1 {
 		t.Fatalf("parse: %#v %v %v", o, inputs, err)
 	}
 	if _, _, err = parseOptions([]string{"--jobs", "0", "in.docx"}, false); err == nil {
@@ -39,6 +58,107 @@ func TestParseOptions(t *testing.T) {
 	}
 	if _, _, err = parseOptions([]string{"--revision", "bad", "in.docx"}, false); err == nil {
 		t.Fatal("expected revision error")
+	}
+}
+
+func TestImageExportWritesRelativeDeduplicatedResources(t *testing.T) {
+	dir := t.TempDir()
+	input := imageFixture(t, dir, "images.docx")
+	output := filepath.Join(dir, "nested", "result.html")
+	assets := filepath.Join(dir, "custom-assets")
+	var stdout, stderr bytes.Buffer
+	if err := run(context.Background(), []string{"convert", input, "-o", output, "--image-dir", assets}, &stdout, &stderr); err != nil {
+		t.Fatalf("convert: %v; %s", err, stderr.String())
+	}
+	html, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(html, []byte("../custom-assets/image-")) {
+		t.Fatalf("HTML does not contain relative asset URL: %s", html)
+	}
+	entries, err := os.ReadDir(assets)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("expected one deduplicated resource, entries=%v err=%v", entries, err)
+	}
+	if bytes.Contains(html, []byte("data:image")) {
+		t.Fatalf("image was embedded instead of exported")
+	}
+}
+
+func TestImageExportKeepsDataURIDefault(t *testing.T) {
+	dir := t.TempDir()
+	input := imageFixture(t, dir, "images.docx")
+	output := filepath.Join(dir, "output.html")
+	var stdout, stderr bytes.Buffer
+	if err := run(context.Background(), []string{"convert", input, "-o", output}, &stdout, &stderr); err != nil {
+		t.Fatalf("convert: %v; %s", err, stderr.String())
+	}
+	html, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(html, []byte("data:image/png;base64,")) {
+		t.Fatal("default conversion did not embed the image")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "output_assets")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("default conversion created an asset directory: %v", err)
+	}
+}
+
+func TestBatchImageExportIsolatedAndStrictFailureDoesNotWriteResources(t *testing.T) {
+	dir := t.TempDir()
+	inputA := imageFixture(t, dir, "a.docx")
+	inputB := imageFixture(t, dir, "b.docx")
+	assets := filepath.Join(dir, "assets")
+	var stdout, stderr bytes.Buffer
+	if err := run(context.Background(), []string{"convert", inputA, inputB, "--output-dir", filepath.Join(dir, "html"), "--image-dir", assets}, &stdout, &stderr); err != nil {
+		t.Fatalf("batch: %v; %s", err, stderr.String())
+	}
+	for _, name := range []string{"a_assets", "b_assets"} {
+		entries, err := os.ReadDir(filepath.Join(assets, name))
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("%s resources: entries=%v err=%v", name, entries, err)
+		}
+	}
+
+	// Strict mode must fail before publishing any extracted resource.
+	bad := word.New()
+	badSec := bad.AddSection()
+	badSec.AddText("strict")
+	badSec.AddImageBytes("bad.png", []byte("not an image"))
+	badPath := filepath.Join(dir, "strict.docx")
+	if err := bad.Save(badPath); err != nil {
+		t.Fatal(err)
+	}
+	strictAssets := filepath.Join(dir, "strict-assets")
+	if err := run(context.Background(), []string{"convert", badPath, "-o", filepath.Join(dir, "strict.html"), "--image-dir", strictAssets, "--strict"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected strict rendering failure")
+	}
+	if _, err := os.Stat(strictAssets); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("strict failure left resources: %v", err)
+	}
+}
+
+func TestImageResourcesRemovedWhenHTMLCannotPublish(t *testing.T) {
+	dir := t.TempDir()
+	input := imageFixture(t, dir, "image.docx")
+	output := filepath.Join(dir, "existing.html")
+	if err := os.WriteFile(output, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o := options{imageDir: filepath.Join(dir, "assets")}
+	r := process(input, output, o, word.ReadOptions{}, false)
+	if r.Error == "" {
+		t.Fatal("expected existing HTML to reject publication")
+	}
+	entries, err := os.ReadDir(o.imageDir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("failed HTML publication left image resources: entries=%v err=%v", entries, err)
+	}
+	b, err := os.ReadFile(output)
+	if err != nil || string(b) != "original" {
+		t.Fatalf("existing output changed: %q, %v", b, err)
 	}
 }
 
