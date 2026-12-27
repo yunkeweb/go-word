@@ -180,6 +180,8 @@ data URI 模式嵌入可用的图片数据，并输出 DOM 中的替代文本和
 
 命令行可使用 `goword convert input.docx -o output.html --image-dir output-assets` 将内嵌图片导出为按内容哈希命名的独立文件，并在 HTML 中写入相对引用。批量模式下会按每个 HTML 文件分配 `<输出文件名>_assets` 子目录。移动或发布结果时，请将 HTML 和对应资源目录保持在一起。
 
+递归批量转换中若存在同名 DOCX，可配合单个目录输入、`--recursive` 和 `--output-dir` 使用 `--preserve-structure`。输出会保留每个文档的相对目录；同时导出的图片资源也会遵循相同目录结构。
+
 ## 转换诊断
 
 已有 `doc` 时，导入 `errors` 与 `log`，即使严格模式返回错误也可以读取诊断：

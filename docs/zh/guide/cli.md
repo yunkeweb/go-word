@@ -1,11 +1,11 @@
 # DOCX 转 HTML 命令行工具
 
-GoWord v0.18.0 提供纯 Go 的 `goword` 命令，可在不安装 Microsoft Word、LibreOffice、cgo 或额外运行时依赖的情况下转换 DOCX，并可将内嵌图片导出为 HTML 引用的独立资源。
+GoWord v0.19.0 提供纯 Go 的 `goword` 命令，可在不安装 Microsoft Word、LibreOffice、cgo 或额外运行时依赖的情况下转换 DOCX，支持导出独立图片资源和递归批量转换时保留输入子目录。
 
 ## 安装
 
 ```sh
-go install github.com/yunkeweb/go-word/cmd/goword@v0.18.0
+go install github.com/yunkeweb/go-word/cmd/goword@v0.19.0
 ```
 
 也可从 GitHub Release 下载适用于 Windows、Linux 或 macOS 及对应 CPU 架构的二进制文件。
@@ -30,9 +30,12 @@ goword convert input.docx -o output.html --image-dir output-assets
 ```sh
 goword convert "documents/*.docx" --output-dir html --jobs 4
 goword convert documents --recursive --output-dir html --jobs 4
+goword convert documents --recursive --output-dir html --preserve-structure
 ```
 
 目录默认只扫描当前层；`--recursive` 启用递归。批量输出使用输入文件名，若输出文件名冲突，会在转换前拒绝执行。某个输入失败不会阻止其他文件完成，任何失败都会返回退出码 `1`。
+
+使用 `--preserve-structure` 时，递归转换单个目录会在 `--output-dir` 下保留每个 DOCX 的相对目录。例如 `documents/team-a/report.docx` 和 `documents/team-b/report.docx` 会分别输出到不同子目录。该选项要求一个目录输入、`--recursive` 和 `--output-dir`；未启用时保持原有扁平批量输出。若同时指定 `--image-dir`，图片资源目录也会保留相同的相对结构。
 
 ## 检查诊断
 

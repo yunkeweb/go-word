@@ -1,11 +1,11 @@
 # DOCX to HTML CLI
 
-GoWord v0.18.0 includes a pure-Go `goword` command for converting DOCX files without Microsoft Word, LibreOffice, cgo, or extra runtime dependencies. It can export embedded images as separate resources alongside the HTML.
+GoWord v0.19.0 includes a pure-Go `goword` command for converting DOCX files without Microsoft Word, LibreOffice, cgo, or extra runtime dependencies. It can export embedded images as separate resources and preserve input subdirectories during recursive batch conversion.
 
 ## Install
 
 ```sh
-go install github.com/yunkeweb/go-word/cmd/goword@v0.18.0
+go install github.com/yunkeweb/go-word/cmd/goword@v0.19.0
 ```
 
 Or download the Windows, Linux, or macOS binary for your CPU architecture from the GitHub release.
@@ -30,9 +30,12 @@ By default, images are embedded as data URIs. Pass `--image-dir DIR` to write im
 ```sh
 goword convert "documents/*.docx" --output-dir html --jobs 4
 goword convert documents --recursive --output-dir html --jobs 4
+goword convert documents --recursive --output-dir html --preserve-structure
 ```
 
 Directories are scanned non-recursively by default. Batch output uses each input's base name; duplicate output names are rejected before conversion. A failed input does not prevent other inputs from finishing, and any failure produces exit code `1`.
+
+With `--preserve-structure`, recursive conversion of one directory keeps each DOCX's relative subdirectory under `--output-dir`. This allows inputs such as `documents/team-a/report.docx` and `documents/team-b/report.docx` to produce separate HTML files. The option requires one directory input, `--recursive`, and `--output-dir`; without it, flat batch behavior is unchanged. When `--image-dir` is also set, resource directories follow the same relative structure.
 
 ## Inspect diagnostics
 

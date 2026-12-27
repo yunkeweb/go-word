@@ -61,6 +61,105 @@ func TestParseOptions(t *testing.T) {
 	}
 }
 
+func TestPreserveStructureRequiresSingleRecursiveDirectoryBatch(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file.docx")
+	if err := os.WriteFile(file, []byte("not needed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"recursive required", []string{"convert", "some-dir", "--output-dir", "out", "--preserve-structure"}},
+		{"output directory required", []string{"convert", "some-dir", "--recursive", "--preserve-structure"}},
+		{"single input required", []string{"convert", "one", "two", "--recursive", "--output-dir", "out", "--preserve-structure"}},
+		{"directory input required", []string{"convert", file, "--recursive", "--output-dir", "out", "--preserve-structure"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			err := run(context.Background(), tt.args, &stdout, &stderr)
+			var ce *cliError
+			if !errors.As(err, &ce) || ce.code != 2 {
+				t.Fatalf("expected usage error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestPreserveStructureKeepsNestedSameNameInputsSeparate(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "docs")
+	for _, rel := range []string{filepath.Join("dept-a", "report.docx"), filepath.Join("dept-b", "report.docx")} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0755); err != nil {
+			t.Fatal(err)
+		}
+		fixture(t, root, rel)
+	}
+	outDir := filepath.Join(dir, "html")
+	var stdout, stderr bytes.Buffer
+	err := run(context.Background(), []string{"convert", root, "--recursive", "--output-dir", outDir, "--preserve-structure", "--diagnostics", "-"}, &stdout, &stderr)
+	if err != nil {
+		t.Fatalf("convert: %v; %s", err, stderr.String())
+	}
+	for _, rel := range []string{filepath.Join("dept-a", "report.html"), filepath.Join("dept-b", "report.html")} {
+		if _, err := os.Stat(filepath.Join(outDir, rel)); err != nil {
+			t.Fatalf("missing preserved output %q: %v", rel, err)
+		}
+	}
+	var got summary
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+		t.Fatalf("decode report: %v; %s", err, stdout.String())
+	}
+	if got.Succeeded != 2 || got.Results[0].Output != filepath.Join(outDir, "dept-a", "report.html") || got.Results[1].Output != filepath.Join(outDir, "dept-b", "report.html") {
+		t.Fatalf("unexpected ordered report: %#v", got)
+	}
+	if err := run(context.Background(), []string{"convert", root, "--recursive", "--output-dir", outDir, "--preserve-structure"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected existing outputs to be protected")
+	}
+}
+
+func TestPreserveStructureKeepsImageResourcesBesideMatchingOutput(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "docs")
+	if err := os.MkdirAll(filepath.Join(root, "team"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	imageFixture(t, root, filepath.Join("team", "report.docx"))
+	outDir := filepath.Join(dir, "html")
+	assets := filepath.Join(dir, "assets")
+	var stdout, stderr bytes.Buffer
+	if err := run(context.Background(), []string{"convert", root, "--recursive", "--output-dir", outDir, "--preserve-structure", "--image-dir", assets}, &stdout, &stderr); err != nil {
+		t.Fatalf("convert: %v; %s", err, stderr.String())
+	}
+	output := filepath.Join(outDir, "team", "report.html")
+	html, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(html, []byte("../../assets/team/report_assets/image-")) {
+		t.Fatalf("HTML does not point to matching preserved asset path: %s", html)
+	}
+	entries, err := os.ReadDir(filepath.Join(assets, "team", "report_assets"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("image resources: entries=%v err=%v", entries, err)
+	}
+}
+
+func TestPreservedOutputPathRejectsInputOutsideRoot(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "docs")
+	inside := filepath.Join(root, "report.docx")
+	outside := filepath.Join(dir, "report.docx")
+	if _, err := preservedOutputPath(root, inside, filepath.Join(dir, "html")); err != nil {
+		t.Fatalf("valid input path rejected: %v", err)
+	}
+	if _, err := preservedOutputPath(root, outside, filepath.Join(dir, "html")); err == nil {
+		t.Fatal("expected outside input to be rejected")
+	}
+}
+
 func TestImageExportWritesRelativeDeduplicatedResources(t *testing.T) {
 	dir := t.TempDir()
 	input := imageFixture(t, dir, "images.docx")

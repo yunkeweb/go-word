@@ -23,7 +23,7 @@ import (
 	"github.com/yunkeweb/go-word/element"
 )
 
-const version = "0.18.0"
+const version = "0.19.0"
 
 type cliError struct {
 	code int
@@ -91,6 +91,7 @@ Convert options:
   --output-dir          Output directory for multiple inputs
   --image-dir           Export images instead of embedding them
   --recursive           Include DOCX files in nested directories
+  --preserve-structure  Keep input subdirectories under --output-dir (requires --recursive)
   --jobs N              Maximum concurrent conversions (default 1)
   --overwrite           Replace existing output files
   --fragment            Emit an HTML fragment without document CSS
@@ -107,11 +108,11 @@ Exit codes: 0 success, 1 conversion failure, 2 usage error.`)
 }
 
 type options struct {
-	out, outDir, diag, imageDir                           string
-	recursive, overwrite, fragment, strict, headers, json bool
-	jobs, maxEntries                                      int
-	maxArchive, maxPart, maxTotal                         int64
-	revision                                              string
+	out, outDir, diag, imageDir                                              string
+	recursive, preserveStructure, overwrite, fragment, strict, headers, json bool
+	jobs, maxEntries                                                         int
+	maxArchive, maxPart, maxTotal                                            int64
+	revision                                                                 string
 }
 
 func parseOptions(args []string, inspect bool) (options, []string, error) {
@@ -123,6 +124,7 @@ func parseOptions(args []string, inspect bool) (options, []string, error) {
 	fs.StringVar(&o.outDir, "output-dir", "", "output directory")
 	fs.StringVar(&o.imageDir, "image-dir", "", "image resource directory")
 	fs.BoolVar(&o.recursive, "recursive", false, "recurse into directories")
+	fs.BoolVar(&o.preserveStructure, "preserve-structure", false, "preserve relative input directories in output")
 	fs.IntVar(&o.jobs, "jobs", 1, "concurrent jobs")
 	fs.BoolVar(&o.overwrite, "overwrite", false, "replace existing files")
 	fs.BoolVar(&o.fragment, "fragment", false, "render fragment")
@@ -149,7 +151,7 @@ func parseOptions(args []string, inspect bool) (options, []string, error) {
 	if o.revision != "final" && o.revision != "original" && o.revision != "markup" {
 		return o, nil, fail(2, errors.New("revision must be final, original, or markup"))
 	}
-	if inspect && (o.out != "" || o.outDir != "" || o.imageDir != "") {
+	if inspect && (o.out != "" || o.outDir != "" || o.imageDir != "" || o.preserveStructure) {
 		return o, nil, fail(2, errors.New("inspect does not accept output options"))
 	}
 	if !inspect && o.out != "" && o.outDir != "" {
@@ -157,6 +159,24 @@ func parseOptions(args []string, inspect bool) (options, []string, error) {
 	}
 	if !inspect && o.json {
 		return o, nil, fail(2, errors.New("--json is only valid with inspect"))
+	}
+	if o.preserveStructure {
+		if !o.recursive {
+			return o, nil, fail(2, errors.New("--preserve-structure requires --recursive"))
+		}
+		if o.outDir == "" {
+			return o, nil, fail(2, errors.New("--preserve-structure requires --output-dir"))
+		}
+		if len(inputs) != 1 {
+			return o, nil, fail(2, errors.New("--preserve-structure requires exactly one directory input"))
+		}
+		info, err := os.Stat(inputs[0])
+		if err != nil {
+			return o, nil, fail(2, err)
+		}
+		if !info.IsDir() {
+			return o, nil, fail(2, errors.New("--preserve-structure requires a directory input"))
+		}
 	}
 	return o, inputs, nil
 }
@@ -195,6 +215,13 @@ func runConvert(ctx context.Context, args []string, stdout, stderr io.Writer, in
 	if len(paths) == 0 {
 		return fail(2, errors.New("no DOCX inputs found"))
 	}
+	var inputRoot string
+	if o.preserveStructure {
+		inputRoot, err = filepath.Abs(patterns[0])
+		if err != nil {
+			return fail(2, err)
+		}
+	}
 	if !inspect && len(paths) == 1 && o.outDir == "" && o.out == "" {
 		o.out = strings.TrimSuffix(paths[0], filepath.Ext(paths[0])) + ".html"
 	}
@@ -205,7 +232,14 @@ func runConvert(ctx context.Context, args []string, stdout, stderr io.Writer, in
 	if !inspect {
 		for i, p := range paths {
 			if o.outDir != "" {
-				outputs[i] = filepath.Join(o.outDir, strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))+".html")
+				if o.preserveStructure {
+					outputs[i], err = preservedOutputPath(inputRoot, p, o.outDir)
+					if err != nil {
+						return fail(2, err)
+					}
+				} else {
+					outputs[i] = filepath.Join(o.outDir, strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))+".html")
+				}
 			} else {
 				outputs[i] = o.out
 			}
@@ -276,6 +310,19 @@ func runConvert(ctx context.Context, args []string, stdout, stderr io.Writer, in
 		return fail(1, fmt.Errorf("%d of %d input(s) failed", s.Failed, len(paths)))
 	}
 	return nil
+}
+
+func preservedOutputPath(inputRoot, input, outputDir string) (string, error) {
+	rel, err := filepath.Rel(inputRoot, input)
+	if err != nil {
+		return "", err
+	}
+	rel = filepath.Clean(rel)
+	if rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("input is outside the preserve-structure root: %s", input)
+	}
+	rel = strings.TrimSuffix(rel, filepath.Ext(rel)) + ".html"
+	return filepath.Join(outputDir, rel), nil
 }
 
 func process(input, output string, o options, ro word.ReadOptions, inspect bool) report {
@@ -349,6 +396,10 @@ func imageResourceDir(output string, o options) string {
 		return filepath.Join(filepath.Dir(output), stem+"_assets")
 	}
 	if o.outDir != "" {
+		rel, err := filepath.Rel(o.outDir, output)
+		if err == nil && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != ".." {
+			return filepath.Join(o.imageDir, filepath.Dir(rel), stem+"_assets")
+		}
 		return filepath.Join(o.imageDir, stem+"_assets")
 	}
 	return o.imageDir

@@ -180,6 +180,8 @@ For separate assets, supply `ImageURL` (import `github.com/yunkeweb/go-word/elem
 
 For command-line conversions, `goword convert input.docx -o output.html --image-dir output-assets` exports embedded images as content-addressed files and writes relative references into HTML. In batch mode the specified directory contains one `<output-name>_assets` directory per HTML output. Keep each HTML file and its asset directory together when moving or publishing the conversion result.
 
+For recursive CLI batches with repeated DOCX basenames, add `--preserve-structure` with one directory input, `--recursive`, and `--output-dir`. The output keeps each document's relative subdirectory, and exported image resources follow that same layout.
+
 ## Diagnostics
 
 For an existing `doc`, import `errors` and `log` and inspect the result even when strict mode fails:

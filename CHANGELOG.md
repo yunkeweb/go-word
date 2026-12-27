@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.19.0 — 2026-12-28
+
+### Added
+- Add `--preserve-structure` to recursive CLI batch conversion so same-named DOCX files in different subdirectories produce separate HTML and image resource trees.
+
+### 新增
+- CLI 递归批量转换新增 `--preserve-structure`，让不同子目录中的同名 DOCX 分别生成 HTML 和对应图片资源目录。
+
 ## v0.18.0 — 2026-12-21
 
 ### Added
